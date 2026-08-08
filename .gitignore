@@ -1,0 +1,25 @@
+# R
+.Rproj.user/
+.Rhistory
+.RData
+.Ruserdata
+*.Rproj
+
+# Data (keep large / unpublished data files out of version control)
+*.RData
+*.rds
+data/
+
+# OS / editor cruft
+.DS_Store
+Thumbs.db
+.vscode/
+
+# renv
+renv/library/
+renv/local/
+renv/cellar/
+renv/lock/
+renv/python/
+renv/sandbox/
+renv/staging/
