@@ -196,7 +196,7 @@ ui <- fluidPage(
              strong("App Contact:"), " Yueh-Ting Wang", br(),
              strong("App Name:"), " Gene Boxplot Explorer", br(),
              strong("App Version:"), " 1.2", br(),
-             strong("Last Updated:"), " 2026/12/05"
+             strong("Last Updated:"), " 2026/12/06"
            )
     )
   )

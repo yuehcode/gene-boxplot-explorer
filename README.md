@@ -6,7 +6,7 @@
 
 **App Version:** 1.2
 
-**Last Updated:** 2026/12/05
+**Last Updated:** 2026/12/06
 
 An interactive Shiny app for exploring RNA-seq differential expression results.
 Upload a saved DESeq2 `dds` object, search for any gene, and instantly get a
