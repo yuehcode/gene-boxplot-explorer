@@ -3,7 +3,7 @@
 .Rhistory
 .RData
 .Ruserdata
-*.Rproj
+
 
 # Data (keep large / unpublished data files out of version control)
 *.RData
