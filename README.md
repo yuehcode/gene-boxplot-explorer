@@ -4,7 +4,7 @@
 
 **App Name:** Gene Boxplot Explorer
 
-**App Version:** 1.1
+**App Version:** 1.2
 
 **Last Updated:** 2026/12/05
 
@@ -17,13 +17,17 @@ adjustable group order and built-in statistical testing.
 
 - Upload a `.RData` file containing a `DESeqDataSet` (`dds`)
 - Search genes by Symbol or ID (auto-completion)
+- Compare several genes at once (up to 30): pick them one by one or paste a
+  gene list (Symbols or IDs, one per line or separated by commas/spaces).
+  Each gene gets its own panel, with adjustable panels per row and an option
+  for a separate Y axis per gene
 - Choose the grouping column to use as the X axis
 - Drag and drop to reorder groups on the X axis
 - Toggle log2 scale and choose the statistic shown on the plot:
   - **DESeq2 padj** (default): Wald test from `results(dds, contrast = ...)`,
     Benjamini-Hochberg adjusted across all genes, for every pair of groups
   - t-test / Wilcoxon on the gene's normalized counts (not multiple-testing adjusted)
-- Table of DESeq2 `log2FoldChange`, `pvalue` and `padj` for every pair of groups
+- Table of DESeq2 `log2FoldChange`, `pvalue` and `padj` for every gene and pair of groups
 - Download the plot as PDF or PNG
 
 ## Requirements
