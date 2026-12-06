@@ -4,9 +4,9 @@
 
 **App Name:** Gene Boxplot Explorer
 
-**App Version:** 1.0
+**App Version:** 1.1
 
-**Last Updated:** 2026/08/07
+**Last Updated:** 2026/12/05
 
 An interactive Shiny app for exploring RNA-seq differential expression results.
 Upload a saved DESeq2 `dds` object, search for any gene, and instantly get a
@@ -19,7 +19,11 @@ adjustable group order and built-in statistical testing.
 - Search genes by Symbol or ID (auto-completion)
 - Choose the grouping column to use as the X axis
 - Drag and drop to reorder groups on the X axis
-- Toggle log2 scale and switch between t-test / Wilcoxon test
+- Toggle log2 scale and choose the statistic shown on the plot:
+  - **DESeq2 padj** (default): Wald test from `results(dds, contrast = ...)`,
+    Benjamini-Hochberg adjusted across all genes, for every pair of groups
+  - t-test / Wilcoxon on the gene's normalized counts (not multiple-testing adjusted)
+- Table of DESeq2 `log2FoldChange`, `pvalue` and `padj` for every pair of groups
 - Download the plot as PDF or PNG
 
 ## Requirements
@@ -42,6 +46,10 @@ The app expects a `.RData` file with:
 
 - **Required:** a `DESeqDataSet` named `dds`, already processed with `DESeq()`
   (or at least `estimateSizeFactors()`).
+  DESeq2 padj needs `DESeq()` to have been run (Wald test, the default) and
+  the grouping column to be in `design(dds)`, e.g. `~ condition` or
+  `~ batch + condition`. Otherwise the app falls back to showing a note and
+  you can still use the t-test / Wilcoxon options.
 - **Optional:** a gene annotation `data.frame` with `Gene_ID`, `Ensembl_ID`,
   and `Symbol` columns, so genes can be searched by Symbol.
 
