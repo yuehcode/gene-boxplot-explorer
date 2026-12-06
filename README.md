@@ -30,13 +30,58 @@ adjustable group order and built-in statistical testing.
 - Table of DESeq2 `log2FoldChange`, `pvalue` and `padj` for every gene and pair of groups
 - Download the plot as PDF or PNG
 
-## Requirements
+## Installation
+
+Tested with **R 4.4.3** and **Bioconductor 3.20**. The exact package versions
+used during development are recorded in `renv.lock` (managed by
+[renv](https://rstudio.github.io/renv/)).
+
+### Recommended: restore the exact package versions with renv
+
+1. Get the code: on GitHub click **Code → Download ZIP** (then unzip it), or run
+
+   ```bash
+   git clone https://github.com/yuehcode/gene-boxplot-explorer.git
+   ```
+
+2. Open `gene-boxplot-explorer.Rproj` in RStudio (or start R inside this folder).
+   The project's `.Rprofile` activates renv automatically and installs renv
+   itself if it is missing.
+
+3. In the R console, install every package at the version listed in `renv.lock`
+   (only needed once; it can take a while the first time, mostly for DESeq2):
+
+   ```r
+   renv::restore()
+   ```
+
+`renv.lock` downloads CRAN packages from a dated
+[Posit Package Manager](https://packagemanager.posit.co/) snapshot
+(`https://packagemanager.posit.co/cran/2026-08-05`), so macOS and Windows users
+get ready-made binaries of these exact versions instead of having to compile
+them. The packages go into this project's own library, so they will not change
+the packages used by your other R projects. Using R 4.4.x is recommended: with a
+different R version, renv will warn you and some packages may need to be
+compiled or may fail to install.
+
+**Troubleshooting:** if `renv::restore()` stops with a compile error such as
+`'openssl/opensslv.h' file not found`, a package is being built from source and
+needs a system library (on macOS: `brew install openssl`; on Ubuntu:
+`sudo apt install libssl-dev`). Install it and run `renv::restore()` again.
+
+### Alternative: install the latest versions yourself
+
+This skips `renv.lock` and installs whatever versions are current today, which
+may differ from the versions the app was tested with.
 
 ```r
 install.packages(c("shiny", "ggplot2", "ggpubr", "sortable", "DT"))
 if (!requireNamespace("BiocManager", quietly = TRUE)) install.packages("BiocManager")
 BiocManager::install("DESeq2")
 ```
+
+If you go this way inside the project folder, renv is still active; run
+`renv::deactivate()` first if you want to use your normal R library instead.
 
 ## Running the app
 
