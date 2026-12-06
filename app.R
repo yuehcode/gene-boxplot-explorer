@@ -10,7 +10,12 @@
 #   2. Search / select a gene (by Symbol or by ID)
 #   3. Choose which colData(dds) column to use for grouping (e.g. "condition")
 #   4. Drag-and-drop to reorder the groups shown on the X axis
-#   5. Toggle log2 scale / statistical test method (t-test or Wilcoxon)
+#   5. Toggle log2 scale / statistical test method:
+#        - DESeq2 padj (default): Wald test from results(dds, contrast = ...),
+#          Benjamini-Hochberg adjusted across ALL genes. Requires the grouping
+#          column to be part of design(dds) and dds to have been run with DESeq().
+#        - t-test or Wilcoxon on this gene's normalized counts (unadjusted)
+#      A table of DESeq2 log2FoldChange / pvalue / padj is shown for every pair.
 #   6. Set a custom output size (width/height in inches, and PNG dpi) and
 #      download the plot as PDF or PNG at that size
 #
@@ -33,6 +38,56 @@ suppressPackageStartupMessages({
 })
 
 options(shiny.maxRequestSize = 300 * 1024^2)  # allow uploads up to 300MB
+
+##############################################################################
+## DESeq2 helpers (padj from results())
+##############################################################################
+
+# Can we take Wald-test results from this dds for this grouping column?
+# Returns NULL if yes, otherwise a short human-readable reason.
+deseq_unavailable_reason <- function(dds, group_col) {
+  if (is.null(dispersions(dds)) || length(resultsNames(dds)) == 0) {
+    return("this dds has not been run through DESeq().")
+  }
+  if (identical(attr(dds, "test"), "LRT")) {
+    return("this dds was run with DESeq(test = \"LRT\"); pairwise Wald padj is not available.")
+  }
+  if (!group_col %in% all.vars(design(dds))) {
+    return(paste0("'", group_col, "' is not in the dds design (",
+                  paste(deparse(design(dds)), collapse = ""), "). ",
+                  "Pick a grouping column that is in the design."))
+  }
+  NULL
+}
+
+# Wald-test results for one pair of groups (numerator vs denominator).
+# DESeq2 computes padj across ALL genes (BH + independent filtering), so the
+# full results table is computed once per pair, stored in `cache` (an
+# environment), and reused for every gene the user looks at afterwards.
+pair_results <- function(dds, group_col, numerator, denominator, cache) {
+  lv <- sort(c(numerator, denominator))
+  key <- paste(group_col, lv[2], lv[1], sep = "||")
+  if (is.null(cache[[key]])) {
+    cache[[key]] <- as.data.frame(results(dds, contrast = c(group_col, lv[2], lv[1])))
+  }
+  res <- cache[[key]]
+  # Stored as lv[2] vs lv[1]; flip the sign if the requested direction is reversed
+  # (p-values / padj are identical in both directions).
+  if (numerator != lv[2]) {
+    res$log2FoldChange <- -res$log2FoldChange
+    res$stat <- -res$stat
+  }
+  res
+}
+
+# "padj = 0.012", "padj = 3.40e-05", "padj = NA"
+format_padj <- function(p) {
+  out <- ifelse(p < 0.001,
+                formatC(p, format = "e", digits = 2),
+                formatC(p, format = "f", digits = 3))
+  out[is.na(p)] <- "NA"
+  paste("padj =", out)
+}
 
 ##############################################################################
 ## UI
@@ -65,8 +120,12 @@ ui <- fluidPage(
       hr(),
       checkboxInput("log_scale", "Use log2(normalized count + 1) on the Y axis", value = TRUE),
       radioButtons("test_method", "Statistical test",
-                   choices = c("t-test" = "t.test", "Wilcoxon" = "wilcox.test"),
-                   selected = "t.test", inline = TRUE),
+                   choices = c("DESeq2 padj" = "deseq2", "t-test" = "t.test", "Wilcoxon" = "wilcox.test"),
+                   selected = "deseq2", inline = TRUE),
+      helpText("DESeq2 padj: Wald test from results(dds), Benjamini-Hochberg adjusted",
+               "across all genes (the grouping column must be in design(dds)).",
+               "t-test / Wilcoxon: run on this gene's normalized counts only, not adjusted",
+               "for multiple testing."),
       
       hr(),
       strong("3. Download settings"),
@@ -84,6 +143,10 @@ ui <- fluidPage(
       width = 8,
       plotOutput("boxplot", height = "550px"),
       br(),
+      h4("DESeq2 results for this gene"),
+      uiOutput("deseq_note"),
+      DTOutput("deseq_table_out"),
+      br(),
       h4("Normalized counts for this gene, by sample"),
       DTOutput("sample_table")
     )
@@ -96,8 +159,8 @@ ui <- fluidPage(
              style = "color: #888; font-size: 0.85em; padding-bottom: 15px;",
              strong("App Contact:"), " Yueh-Ting Wang", br(),
              strong("App Name:"), " Gene Boxplot Explorer", br(),
-             strong("App Version:"), " 1.0", br(),
-             strong("Last Updated:"), " 2026/08/05"
+             strong("App Version:"), " 1.1", br(),
+             strong("Last Updated:"), " 2026/12/05"
            )
     )
   )
@@ -111,6 +174,7 @@ server <- function(input, output, session) {
   
   ## ---- 1. Load the uploaded .RData ----------------------------------------
   loaded <- reactiveValues(dds = NULL, gene_ref = NULL)
+  deseq_cache <- new.env()   # DESeq2 results tables, one per (grouping column, pair)
   
   observeEvent(input$rdata_file, {
     req(input$rdata_file)
@@ -129,6 +193,7 @@ server <- function(input, output, session) {
     if (!"baseMean" %in% names(mcols(dds))) {
       if (is.null(sizeFactors(dds))) dds <- estimateSizeFactors(dds)
     }
+    rm(list = ls(deseq_cache), envir = deseq_cache)   # new file -> drop old results
     loaded$dds <- dds
     
     # Find a gene annotation table (data.frame with Ensembl_ID / Symbol columns)
@@ -253,6 +318,43 @@ server <- function(input, output, session) {
     df
   })
   
+  ## ---- 6b. DESeq2 results for the selected gene ------------------------------
+  # NULL when DESeq2 results can be used, otherwise the reason they can't.
+  deseq_status <- reactive({
+    req(loaded$dds, input$group_col)
+    deseq_unavailable_reason(loaded$dds, input$group_col)
+  })
+  
+  # One row per pair of groups. group1 = left group, group2 = right group
+  # (X-axis order), and log2FoldChange = group2 vs group1.
+  deseq_table <- reactive({
+    df <- plot_df()
+    req(is.null(deseq_status()))
+    grps <- levels(df$group)
+    req(length(grps) >= 2)
+    pairs <- combn(grps, 2, simplify = FALSE)
+    
+    rows <- tryCatch(
+      withProgress(message = "Computing DESeq2 results (first time per pair only)...", value = 0, {
+        lapply(pairs, function(pr) {
+          res <- pair_results(loaded$dds, input$group_col,
+                              numerator = pr[2], denominator = pr[1], cache = deseq_cache)
+          incProgress(1 / length(pairs))
+          r <- res[ens_id(), ]
+          data.frame(group1 = pr[1], group2 = pr[2],
+                     comparison = paste(pr[2], "vs", pr[1]),
+                     baseMean = r$baseMean, log2FoldChange = r$log2FoldChange,
+                     lfcSE = r$lfcSE, pvalue = r$pvalue, padj = r$padj,
+                     stringsAsFactors = FALSE)
+        })
+      }),
+      error = function(e) e
+    )
+    validate(need(!inherits(rows, "error"),
+                  paste("DESeq2 results() failed:", if (inherits(rows, "error")) conditionMessage(rows))))
+    do.call(rbind, rows)
+  })
+  
   ## ---- 7. Build the plot (shared by on-screen display and downloads) -------
   make_plot <- function() {
     df <- plot_df()
@@ -273,7 +375,25 @@ server <- function(input, output, session) {
       theme_bw(base_size = 15) +
       theme(legend.position = "none", plot.title = element_text(face = "bold"))
     
-    if (nlevels(df$group) == 2) {
+    if (input$test_method == "deseq2") {
+      reason <- deseq_status()
+      if (!is.null(reason)) {
+        p <- p + labs(subtitle = "DESeq2 padj not available (see the note below the plot)")
+      } else if (nlevels(df$group) >= 2) {
+        tab <- deseq_table()
+        y_top  <- max(df$plot_value, na.rm = TRUE)
+        y_span <- diff(range(df$plot_value, na.rm = TRUE))
+        if (y_span == 0) y_span <- 1
+        # Stack brackets so that short (neighbouring) comparisons sit lowest
+        span <- match(tab$group2, levels(df$group)) - match(tab$group1, levels(df$group))
+        tab$y.position <- y_top + y_span * 0.12 * rank(span, ties.method = "first")
+        tab$label <- format_padj(tab$padj)
+        p <- p +
+          stat_pvalue_manual(tab, label = "label", y.position = "y.position",
+                             tip.length = 0.01, size = 4.5) +
+          labs(caption = "DESeq2 Wald test, BH-adjusted across all genes")
+      }
+    } else if (nlevels(df$group) == 2) {
       p <- p + stat_compare_means(method = input$test_method, label = "p.format")
     } else if (nlevels(df$group) > 2) {
       comparisons <- combn(levels(df$group), 2, simplify = FALSE)
@@ -293,6 +413,26 @@ server <- function(input, output, session) {
     req(plot_df())
     datatable(plot_df()[, c("sample", "group", "expression")],
               rownames = FALSE, options = list(pageLength = 8))
+  })
+  
+  output$deseq_note <- renderUI({
+    req(loaded$dds, input$group_col)
+    reason <- deseq_status()
+    if (is.null(reason)) {
+      helpText("log2FoldChange = right group vs left group (X-axis order).",
+               "padj = BH-adjusted p-value across all genes; NA means DESeq2",
+               "filtered this gene out (low counts or a count outlier).")
+    } else {
+      div(style = "color: #b35900;", paste("DESeq2 results not available:", reason))
+    }
+  })
+  
+  output$deseq_table_out <- renderDT({
+    req(is.null(deseq_status()))
+    num_cols <- c("baseMean", "log2FoldChange", "lfcSE", "pvalue", "padj")
+    tab <- deseq_table()[, c("comparison", num_cols)]
+    formatSignif(datatable(tab, rownames = FALSE, options = list(dom = "t", pageLength = 50)),
+                 columns = num_cols, digits = 3)
   })
   
   ## ---- 8. Download the plot --------------------------------------------------
