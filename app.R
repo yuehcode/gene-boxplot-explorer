@@ -20,12 +20,13 @@
 #   6. Set a custom output size (width/height in inches, and PNG dpi) and
 #      download the plot as PDF or PNG at that size
 #
-# How to run:
-#   1. Install required packages (only once):
-#        install.packages(c("shiny", "ggplot2", "ggpubr", "sortable", "DT"))
-#        if (!requireNamespace("BiocManager", quietly = TRUE)) install.packages("BiocManager")
-#        BiocManager::install("DESeq2")
-#   2. Open this folder in R / RStudio and run:
+# How to run (tested with R 4.4.3 / Bioconductor 3.20):
+#   1. Open gene-boxplot-explorer.Rproj in RStudio. The project's .Rprofile
+#      activates renv automatically.
+#   2. Install the package versions recorded in renv.lock (only once):
+#        renv::restore()
+#      (See README.md for installing the latest versions without renv instead.)
+#   3. Run:
 #        shiny::runApp("app.R")
 ##############################################################################
 
