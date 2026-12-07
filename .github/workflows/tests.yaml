@@ -1,0 +1,22 @@
+# Run the app's tests on GitHub every time code is pushed to main or a pull request is opened/updated.
+name: R-tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: macos-latest          # same kind of computer the app was developed on (Mac, Apple silicon)
+    steps:
+      - uses: actions/checkout@v4  # 1. download the repository
+
+      - uses: r-lib/actions/setup-r@v2   # 2. install R
+        with:
+          r-version: '4.4.3'
+
+      - uses: r-lib/actions/setup-renv@v2   # 3. install the packages in renv.lock (cached between runs)
+
+      - name: Run tests                    # 4. run everything in tests/testthat; fail the check if a test fails
+        run: Rscript -e 'testthat::test_dir("tests/testthat", stop_on_failure = TRUE)'
